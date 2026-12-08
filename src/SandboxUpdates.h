@@ -36,6 +36,14 @@ std::string downloadUrl();
 void shutdown();
 #ifdef _WIN32
 void configureWindows(const std::filesystem::path& root);
+// Broker controls the installer; the child can only request staging and read progress.
+bool beginWindowsBrokerSession(const std::filesystem::path& saveRoot);
+void clearWindowsBrokerEnvironment();
+void pollWindowsBrokerSession();
+int finishWindowsBrokerSession(int gameExitCode);
+bool requestWindowsStage();
+bool windowsStageSnapshot(DFSandboxUpdateStatus& status);
+void clearWindowsStageError();
 #endif
 // Called only by the healthy desktop broker after its game child has exited.
 // Re-checks trusted configuration; never accepts a game-provided URL or path.

@@ -355,7 +355,9 @@ int windowsLaunch() {
     STARTUPINFOEXW startup{};startup.StartupInfo.cb=sizeof(startup);startup.lpAttributeList=attributes;
     std::wstring command=GetCommandLineW(); std::vector<wchar_t> mutableCommand(command.begin(),command.end());mutableCommand.push_back(0);
     PROCESS_INFORMATION process{};
+    if(ok)(void)SandboxUpdates::beginWindowsBrokerSession(save);
     if(ok)ok=CreateProcessW(exe,mutableCommand.data(),nullptr,nullptr,FALSE,EXTENDED_STARTUPINFO_PRESENT|CREATE_SUSPENDED,nullptr,game.c_str(),&startup.StartupInfo,&process)!=FALSE;
+    SandboxUpdates::clearWindowsBrokerEnvironment();
     SetEnvironmentVariableW(L"DF_SANDBOX_SAVE_ROOT",oldRoot.empty()?nullptr:oldRoot.c_str());
     if(initialized)DeleteProcThreadAttributeList(attributes);
     if(internet)FreeSid(internet);if(localNetwork)FreeSid(localNetwork);FreeSid(sid);
@@ -369,14 +371,16 @@ int windowsLaunch() {
     }
     if(!ok) {
         if(process.hProcess) {TerminateProcess(process.hProcess,1);CloseHandle(process.hThread);CloseHandle(process.hProcess);}
-        if(job)CloseHandle(job);return -1;
+        if(job)CloseHandle(job);SandboxUpdates::finishWindowsBrokerSession(0);return -1;
     }
     ResumeThread(process.hThread);CloseHandle(process.hThread);
-    WaitForSingleObject(process.hProcess,INFINITE);DWORD code=1;GetExitCodeProcess(process.hProcess,&code);
+    DWORD code=1;
+    while(WaitForSingleObject(process.hProcess,100)==WAIT_TIMEOUT)SandboxUpdates::pollWindowsBrokerSession();
+    GetExitCodeProcess(process.hProcess,&code);
     CloseHandle(process.hProcess);CloseHandle(job);
     if(code==EXCEPTION_ACCESS_VIOLATION||code==EXCEPTION_STACK_OVERFLOW||code==EXCEPTION_ILLEGAL_INSTRUCTION||
        code==0xC0000374UL||code==0xC0000409UL||code==0xC0000417UL||code==134||code==139)crashNotice();
-    return static_cast<int>(code);
+    return SandboxUpdates::finishWindowsBrokerSession(static_cast<int>(code));
 }
 #endif // broker-only implementation
 }
@@ -395,7 +399,6 @@ int supervise(int argc,char** argv,int (*entry)(int,char**)) {
     int result;
     do {
         result=windowsLaunch();
-        if(result==updateExitCode)result=SandboxUpdates::handoff()?0:75;
     } while(result==75);
     if(result==-1) {
         MessageBoxA(nullptr,"The protected game process could not start. Check that the game and save folders are writable. The game has not been started without protection.","Sandbox startup failed",MB_OK|MB_ICONERROR);

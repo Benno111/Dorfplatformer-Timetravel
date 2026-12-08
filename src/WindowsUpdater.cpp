@@ -30,7 +30,7 @@ struct Options {
     std::string latestVersionId;
     std::string notes;
     std::filesystem::path appDir;
-    std::filesystem::path statusFile;
+    std::filesystem::path statusFile, stagedInstaller, readyFile;
     DWORD waitPid = 0;
     bool silent = false;
     bool relaunch = false;
@@ -464,6 +464,12 @@ bool parseArgs(int argc, wchar_t** argv, Options& out) {
         } else if (arg == L"--app-dir") {
             if (i + 1 >= argc || !argv[i + 1]) return false;
             out.appDir = std::filesystem::path(argv[++i]);
+        } else if (arg == L"--staged-installer") {
+            if (i + 1 >= argc || !argv[i + 1]) return false;
+            out.stagedInstaller = std::filesystem::path(argv[++i]);
+        } else if (arg == L"--ready-file") {
+            if (i + 1 >= argc || !argv[i + 1]) return false;
+            out.readyFile = std::filesystem::path(argv[++i]);
         } else if (arg == L"--status-file") {
             if (i + 1 >= argc || !argv[i + 1]) return false;
             out.statusFile = std::filesystem::path(argv[++i]);
@@ -528,7 +534,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const Options& options;
         bool complete = false;
         ~CompletionNotice() {
-            if (options.relaunch && !complete)
+            if ((options.relaunch || options.mode == "install-staged") && !complete)
                 showMessage(MB_ICONERROR, "Sandbox updater", "The update did not complete. Open the game again to retry, or reinstall the latest complete package.");
         }
     } outcome{options};
@@ -576,7 +582,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
     }
 
-    if (options.mode != "install" && options.mode != "tray") {
+    const bool staged = options.mode == "install-staged";
+    if (options.mode != "install" && options.mode != "tray" && !staged) {
         writeStatus(options.statusFile, "error", "Unknown updater mode.",
                     options.currentVersion, options.currentVersionId);
         return 1;
@@ -588,7 +595,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     manifest.installerUrl = options.installerUrl;
     manifest.notes = options.notes;
 
-    if (manifest.installerUrl.empty()) {
+    if (!staged && manifest.installerUrl.empty()) {
         writeStatus(options.statusFile, "error", "No installer URL was provided.",
                     options.currentVersion, options.currentVersionId, manifest.version, manifest.versionId);
         return 1;
@@ -597,12 +604,34 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         manifest.versionId = manifest.version;
     }
 
+    // The trusted broker supplies a private staging directory. A normal
+    // process handle is acquired before acknowledging; installation must
+    // wait for the broker to exit, never force-close the running game.
+    struct InstallGuard {
+        HANDLE broker=nullptr, mutex=nullptr;
+        std::filesystem::path directory;
+        ~InstallGuard(){
+            if(!directory.empty()){std::error_code ec;std::filesystem::remove_all(directory,ec);}
+            if(broker)CloseHandle(broker);if(mutex)CloseHandle(mutex);
+        }
+    } guard;
+    if(staged){
+        if(!options.waitPid || options.stagedInstaller.empty() ||
+           options.readyFile.parent_path()!=options.stagedInstaller.parent_path() ||
+           !std::filesystem::is_regular_file(options.stagedInstaller))return 1;
+        guard.broker=OpenProcess(SYNCHRONIZE,FALSE,options.waitPid);
+        guard.mutex=CreateMutexW(nullptr,FALSE,L"Local\\DFNewUpdateInstall");
+        if(!guard.broker||!guard.mutex||GetLastError()==ERROR_ALREADY_EXISTS)return 1;
+        {std::ofstream ready(options.readyFile,std::ios::binary);ready<<"ready";if(!ready)return 1;}
+        if(WaitForSingleObject(guard.broker,INFINITE)!=WAIT_OBJECT_0)return 1;
+        guard.directory=options.stagedInstaller.parent_path();
+    }
     curl_global_init(CURL_GLOBAL_DEFAULT);
-    const std::filesystem::path tempRoot =
+    const std::filesystem::path tempRoot = staged ? options.stagedInstaller.parent_path() :
         std::filesystem::temp_directory_path() / "df-new-updater";
     std::error_code ec;
     std::filesystem::create_directories(tempRoot, ec);
-    const std::filesystem::path installerPath = tempRoot / "df-platformer-update.exe";
+    const std::filesystem::path installerPath = staged ? options.stagedInstaller : tempRoot / "df-platformer-update.exe";
     writeStatus(options.statusFile, "downloading", "Downloading installer...",
                 options.currentVersion, options.currentVersionId, manifest, 0.0);
     std::string err;
@@ -615,7 +644,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         -1,
         &progressWindow
     };
-    if (!httpDownloadFile(manifest.installerUrl, installerPath, err, &progressCtx, options.relaunch)) {
+    if (!staged && !httpDownloadFile(manifest.installerUrl, installerPath, err, &progressCtx, options.relaunch)) {
         writeStatus(options.statusFile, "error", "Could not download the new installer.",
                     options.currentVersion, options.currentVersionId, manifest);
         curl_global_cleanup();
@@ -663,6 +692,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     options.currentVersion, options.currentVersionId, manifest, 1.0);
         return 1;
     }
+    if(staged){outcome.complete=true;return 0;}
     if (options.relaunch) {
         std::filesystem::path launcher;
         for (const auto& candidate : {options.appDir / "df-launcher.exe",

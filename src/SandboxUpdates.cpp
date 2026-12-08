@@ -91,7 +91,20 @@ void configureFile(const std::filesystem::path& path,Fetch fetch) {
 }
 bool request(uint32_t action) {
     std::lock_guard<std::mutex> lock(mutex());
+#ifdef _WIN32
+    DFSandboxUpdateStatus staged{};
+    const bool stageVisible=windowsStageSnapshot(staged);
+    const bool stageBusy=stageVisible&&(staged.state==DF_UPDATE_DOWNLOADING||staged.state==DF_UPDATE_STAGED);
+    if(action==DF_UPDATE_STAGE)
+        return !stageBusy&&checker().snapshot().state==DF_UPDATE_AVAILABLE&&requestWindowsStage();
+    if(action==DF_UPDATE_CHECK) {
+        if(stageBusy)return false;
+        clearWindowsStageError();
+        return checker().check();
+    }
+#else
     if(action==DF_UPDATE_CHECK)return checker().check();
+#endif
     const auto channel=activeConfig.value("update_channel",std::string("stable"));
     if(action==DF_UPDATE_IS_STABLE)return channel=="stable";
     if(action==DF_UPDATE_IS_PRERELEASE)return channel=="prerelease";
@@ -101,6 +114,10 @@ bool request(uint32_t action) {
     else if(action==DF_UPDATE_SELECT_PRERELEASE)selected="prerelease";
     else if(action==DF_UPDATE_SELECT_NIGHTLY)selected="nightly";
     else return false;
+#ifdef _WIN32
+    if(stageBusy)return false;
+    clearWindowsStageError();
+#endif
     if(!activeFetch || checker().snapshot().state==DF_UPDATE_CHECKING)return false;
     try {
         auto config=activeConfig;config["update_channel"]=selected;
@@ -111,7 +128,19 @@ bool request(uint32_t action) {
         return true;
     }catch(...){return false;}
 }
-DFSandboxUpdateStatus snapshot(){std::lock_guard<std::mutex> lock(mutex());return checker().snapshot();}
+DFSandboxUpdateStatus snapshot(){
+    std::lock_guard<std::mutex> lock(mutex());
+    auto status=checker().snapshot();
+#ifdef _WIN32
+    DFSandboxUpdateStatus stage{};
+    if(windowsStageSnapshot(stage)){
+        status.state=stage.state;status.progress_percent=stage.progress_percent;
+        copy(status.detail,sizeof(status.detail),stage.detail);
+        if(stage.latest_game[0])copy(status.latest_game,sizeof(status.latest_game),stage.latest_game);
+    }
+#endif
+    return status;
+}
 std::string downloadUrl(){std::lock_guard<std::mutex> lock(mutex());return checker().downloadUrl();}
 void shutdown(){std::lock_guard<std::mutex> lock(mutex());checker().shutdown();}
 #ifndef _WIN32

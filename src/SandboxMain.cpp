@@ -89,6 +89,11 @@ static int launch(int argc,char** argv) {
     if(!GameSandbox::saveRootOverride().empty())return loadGame(argc,argv);
     HANDLE lock=CreateMutexW(nullptr,TRUE,Edition::lite?L"Local\\DFLiteGameSingleInstance":L"Local\\DFNewGameSingleInstance");
     if(!lock||GetLastError()==ERROR_ALREADY_EXISTS){if(lock)CloseHandle(lock);return 0;}
+    if(HANDLE installing=OpenMutexW(SYNCHRONIZE,FALSE,L"Local\\DFNewUpdateInstall")){
+        CloseHandle(installing);ReleaseMutex(lock);CloseHandle(lock);
+        MessageBoxW(nullptr,L"An update is installing. Wait until it finishes before opening the game.",L"Dorfplatformer Timetravel",MB_OK|MB_ICONINFORMATION);
+        return 0;
+    }
     int result=GameSandbox::supervise(argc,argv,loadGame);
     ReleaseMutex(lock);CloseHandle(lock);return result;
 }
