@@ -350,6 +350,7 @@ std::string aboutVarValue(const std::string& var, const SlimMenuContext& ctx) {
 }
 
 std::string contextVarValue(const std::string& name, const SlimRuntime& runtime, const SlimMenuContext& ctx) {
+    if (name == "title_updater_available") return ctx.launchUpdater && !Edition::lite && !PLATFORMER_IOS ? "true" : "false";
     if (name == "clipboard_status") {
         const auto found = runtime.vars.find(name);
         return found == runtime.vars.end() ? "Select an information button to copy its value." : found->second;
@@ -1384,6 +1385,7 @@ void prepareMenuData(const std::string& name, SlimRuntime& runtime, const SlimMe
         v["update_channel"]=ctx.getUpdateChannel?ctx.getUpdateChannel():"stable";
         flag("updater_available",state.available); flag("updater_not_configured",state.status=="NOT CONFIGURED");
         flag("updater_progress",state.status.rfind("DOWNLOADING",0)==0||state.percent>0);
+        flag("updater_staged", state.status == "READY TO INSTALL ON EXIT");
         flag("can_select_channel",ctx.selectUpdateChannel&&!state.busy());
     }
     const int slot=ctx.activeSaveSlotIndex?*ctx.activeSaveSlotIndex:0;
@@ -1995,6 +1997,7 @@ SlimMenuExit execute(MenuItem& item, SlimRuntime& runtime, SlimMenuContext& ctx,
         command!="android_retirement_continue" && command!="quit")return SlimMenuExit::Continue;
     if(!AndroidRetirement::commandAllowed(command,arg))return SlimMenuExit::Continue;
     if (!Edition::commandAllowed(command, arg) || !ExperimentPolicy::commandAllowed(PLATFORMER_CLIENT_VERSION, command, arg)) return SlimMenuExit::Continue;
+    if ((!ctx.launchUpdater || Edition::lite || PLATFORMER_IOS) && (command == "updater" || command == "update_channel" || ((command == "menu" || command == "popup") && arg == "settingsupdater"))) return SlimMenuExit::Continue;
     if (command.rfind("mod_", 0) == 0 && ctx.mods) {
         if (command == "mod_action") {
             ctx.mods->menuAction(currentMenu, arg); runtime.vars["__reload_menu"] = "1";
@@ -2662,6 +2665,7 @@ SlimMenuExit RunSlimMenu(SlimMenuContext& ctx, const std::string& menuName) {
             stopAccountInput(runtime);
             runtime.accountForm.password.clear();
         }
+        if (currentMenu == "settingsupdater" && (!ctx.launchUpdater || Edition::lite || PLATFORMER_IOS)) currentMenu = "mainsetting";
         runtime.buttonAnimations.clear();
         SlimMenu menu = loadMenu(currentMenu, runtime, ctx);
         if(menu.dialogWidth>0 && !runtime.dialogBackdrop){

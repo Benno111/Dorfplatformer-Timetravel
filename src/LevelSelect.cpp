@@ -1978,7 +1978,7 @@ std::string RunLocalLevelRenamePrompt(SDL_Window* win, SDL_Renderer* ren, const 
                     SDL_SetRenderScale(ren, 1.0f, 1.0f);
                     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
                     SDL_RenderClear(ren);
-                    SDL_RenderTexture(ren, background, nullptr, nullptr);
+                    SDL_RenderTexture(ren, background, static_cast<const SDL_FRect*>(nullptr), static_cast<const SDL_FRect*>(nullptr));
                     SDL_SetRenderTarget(ren, previous);
                     SDL_SetTextureScaleMode(blurred, SDL_SCALEMODE_LINEAR);
                 } else { SDL_DestroyTexture(blurred); blurred = nullptr; }

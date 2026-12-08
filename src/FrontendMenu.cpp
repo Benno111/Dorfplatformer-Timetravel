@@ -566,9 +566,9 @@ FrontendAction runFrontendMenu(FrontendMenuContext& ctx, bool settingsOnly, bool
             return success;
         };
         slim.getUpdaterStatusText = ctx.getUpdaterStatusText;
-        slim.launchUpdater = ctx.launchUpdater;
+        if (!settingsOnly && !welcomeOnly) slim.launchUpdater = ctx.launchUpdater;
         slim.getUpdateChannel = ctx.getUpdateChannel;
-        slim.selectUpdateChannel = ctx.selectUpdateChannel;
+        if (!settingsOnly && !welcomeOnly) slim.selectUpdateChannel = ctx.selectUpdateChannel;
         slim.getUpdaterStatusDetail = ctx.getUpdaterStatusDetail;
         slim.getUpdaterLatestVersionText = ctx.getUpdaterLatestVersionText;
         slim.getUpdaterNotesText = ctx.getUpdaterNotesText;
@@ -622,6 +622,8 @@ FrontendAction runFrontendMenu(FrontendMenuContext& ctx, bool settingsOnly, bool
         if (ctx.dismissWelcome3) ctx.dismissWelcome3();
     }
     if (welcomeOnly) { cleanupMenuAssets(); return FrontendAction::StartGame; }
+    if (!Edition::lite && !PLATFORMER_IOS && !AndroidRetirement::active() && ctx.launchUpdater &&
+        ctx.getUpdaterStatusText && ctx.getUpdaterStatusText() == "READY") (void)ctx.launchUpdater();
     const std::string resumeMenu = PendingSlimMenu(ctx.menuSession);
     if (!resumeMenu.empty()) {
         if (runScriptMenu(resumeMenu)) return FrontendAction::StartGame;
@@ -917,6 +919,14 @@ FrontendAction runFrontendMenu(FrontendMenuContext& ctx, bool settingsOnly, bool
             const int edgePad = std::max(8, (int)std::lround(12.0f * menuCanvasScale()));
             DrawGameText(ctx.ren, edgePad, footerY, footerScale, versionText);
             DrawGameText(ctx.ren, ctx.baseScreenW - edgePad - MeasureTextWidth(footerScale, copyrightText), footerY, footerScale, copyrightText);
+            if (ctx.getUpdaterStatusText) {
+                const auto status = ctx.getUpdaterStatusText();
+                std::string notice;
+                if (status == "DOWNLOADING") notice = "Downloading update: " + std::to_string((int)std::lround((ctx.getUpdaterProgress01 ? ctx.getUpdaterProgress01() : 0.0f) * 100)) + "%";
+                else if (status == "READY TO INSTALL ON EXIT") notice = "Update ready - quit to continue";
+                if (!notice.empty()) DrawGameText(ctx.ren, (ctx.baseScreenW - MeasureTextWidth(footerScale, notice)) / 2,
+                    footerY - footerScale * 14, footerScale, notice);
+            }
             if (closeMenuOpen) {
                 constexpr Uint8 kQuitDimAlpha = 150;
                 constexpr Uint8 kQuitWindowAlpha = 236;

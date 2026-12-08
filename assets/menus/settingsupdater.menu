@@ -13,6 +13,10 @@ button "Use prerelease" update_channel prerelease
 button "Use nightly" update_channel nightly
 endwhen
 button "${updater_action}" updater
+text "Updates are applied only after leaving the game." wrap
+when updater_staged
+button "Quit Game to Update" quit
+endwhen
 when updater_latest
 text "Latest Version: ${updater_latest}" wrap
 endwhen

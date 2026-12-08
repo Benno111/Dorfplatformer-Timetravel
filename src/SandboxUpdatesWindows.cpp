@@ -122,7 +122,7 @@ void writeStage(BrokerSession& b,uint32_t state,const std::string& detail,int pe
     (void)transfer(b.status,&b.wire,sizeof(b.wire),true);
 }
 void removeStage(DownloadResult& result) {
-    if(!result.directory.empty()){std::error_code ec;std::filesystem::remove_all(result.directory,ec);}
+    if(!result.directory.empty()){std::error_code ec;std::filesystem::remove(result.installer,ec);std::filesystem::remove(result.directory/L"ready",ec);std::filesystem::remove(result.directory,ec); }
     result={};
 }
 void downloadPackage(const std::string& url,const std::filesystem::path& path,

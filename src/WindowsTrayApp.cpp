@@ -393,7 +393,6 @@ struct TrayContext {
     SDL_TrayEntry* versionEntry = nullptr;
     SDL_TrayEntry* detailEntry = nullptr;
     SDL_TrayEntry* launchEntry = nullptr;
-    SDL_TrayEntry* checkUpdatesEntry = nullptr;
     SDL_TrayEntry* closeGameEntry = nullptr;
     SDL_TrayEntry* openFolderEntry = nullptr;
     SDL_TrayEntry* exitEntry = nullptr;
@@ -462,8 +461,6 @@ void refreshTrayUi(TrayContext& ctx) {
                           (std::string("Detail: ") +
                            (ctx.state.updaterDetail.empty() ? "No active message." : ctx.state.updaterDetail)).c_str());
     SDL_SetTrayEntryEnabled(ctx.closeGameEntry, ctx.state.gameProcessCount > 0);
-    SDL_SetTrayEntryEnabled(ctx.checkUpdatesEntry, ctx.state.updaterProcessCount == 0 &&
-                            !isUpdaterBusyState(ctx.state.updaterState));
 
     std::string tooltip = "Dorfplatformer";
     tooltip += "\nGame: ";
@@ -550,13 +547,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     ctx.detailEntry = SDL_InsertTrayEntryAt(menu, -1, "Detail: ...", SDL_TRAYENTRY_BUTTON | SDL_TRAYENTRY_DISABLED);
     SDL_InsertTrayEntryAt(menu, -1, nullptr, SDL_TRAYENTRY_BUTTON);
     ctx.launchEntry = SDL_InsertTrayEntryAt(menu, -1, "Launch Game", SDL_TRAYENTRY_BUTTON);
-    ctx.checkUpdatesEntry = SDL_InsertTrayEntryAt(menu, -1, "Check for Updates", SDL_TRAYENTRY_BUTTON);
     ctx.closeGameEntry = SDL_InsertTrayEntryAt(menu, -1, "Close Running Game", SDL_TRAYENTRY_BUTTON);
     ctx.openFolderEntry = SDL_InsertTrayEntryAt(menu, -1, "Open Install Folder", SDL_TRAYENTRY_BUTTON);
     ctx.exitEntry = SDL_InsertTrayEntryAt(menu, -1, "Exit Tray", SDL_TRAYENTRY_BUTTON);
 
     SDL_SetTrayEntryCallback(ctx.launchEntry, &onLaunchClicked, &ctx);
-    SDL_SetTrayEntryCallback(ctx.checkUpdatesEntry, &onCheckUpdatesClicked, &ctx);
     SDL_SetTrayEntryCallback(ctx.closeGameEntry, &onCloseGameClicked, &ctx);
     SDL_SetTrayEntryCallback(ctx.openFolderEntry, &onOpenFolderClicked, &ctx);
     SDL_SetTrayEntryCallback(ctx.exitEntry, &onExitClicked, &ctx);

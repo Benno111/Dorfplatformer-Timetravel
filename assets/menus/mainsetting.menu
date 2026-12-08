@@ -6,8 +6,7 @@ text "Choose a category in the sidebar."
 if debugger_attached skip 1
 button "Debug" menu settingsdebug
 button "Achievements" menu achievements
-when platform_ios
-otherwise
+when title_updater_available
 button "Updater" menu settingsupdater
 endwhen
 when platform_android

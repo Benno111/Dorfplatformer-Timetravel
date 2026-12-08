@@ -13,7 +13,7 @@ struct State {
 
     bool busy() const {
         for (const char* prefix : {"CHECKING", "DOWNLOADING", "STARTING INSTALLER", "WAITING FOR WINDOWS PERMISSION",
-            "INSTALLING UPDATE", "INSTALLER STARTED", "RESTARTING INTO UPDATE"})
+            "INSTALLING UPDATE", "INSTALLER STARTED", "RESTARTING INTO UPDATE", "READY TO INSTALL ON EXIT"})
             if (status.rfind(prefix, 0) == 0) return true;
         return false;
     }
@@ -21,12 +21,13 @@ struct State {
     std::string actionLabel() const {
         if (!available) return "Updater Unavailable";
         if (status == "NOT CONFIGURED") return "Updater Not Configured";
+        if (status == "READY TO INSTALL ON EXIT") return "Waiting for game exit";
         if (busy()) return status.rfind("CHECKING", 0) == 0 ? "Checking for Updates..." : "Update in Progress...";
         if (status.find("UPDATE FOUND") != std::string::npos) {
 #if defined(_WIN32)
-            return "Install Update";
+            return "Download Update";
 #else
-            return "Open Update Download";
+            return "Queue Update Download";
 #endif
         }
         return "Check for Updates";

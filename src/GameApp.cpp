@@ -1716,6 +1716,7 @@ int RunGameApp(int argc, char** argv) {
     const std::string appSaveRootPath = GetAppSaveRootPath();
     bool restartRequested = false;
     bool updateRequested = false;
+    std::string externalUpdateUrl;
     NativeMods::Loader nativeMods(appSaveRootPath);
 
     constexpr const char* kSavedGameSelectionToken = "__DF_SAVEGAME_CONTINUE__";
@@ -2608,7 +2609,7 @@ int RunGameApp(int argc, char** argv) {
     uint64_t modLevelGeneration = 0;
     FrontendMenuContext frontendCtx{};
     frontendCtx.mods = &nativeMods;
-    frontendCtx.restartGame = [&]() { saveClientSettings(); restartRequested = true; running = false; };
+    frontendCtx.restartGame = [&]() { if (updateRequested) { SDL_Log("Restart blocked while an update is pending."); return; } saveClientSettings(); restartRequested = true; running = false; };
     frontendCtx.gameLogEnabled = &enableGameLog;
     frontendCtx.saveLogcatToFile = &saveLogcatToFile;
     frontendCtx.applyLoggingSettings = applyLoggingSettings;
@@ -2718,11 +2719,15 @@ int RunGameApp(int argc, char** argv) {
 #if !defined(_WIN32)
     SandboxUpdates::configureFile(std::filesystem::u8path(ResolveAssetPath("assets/config.json")), ReadUpdateManifest);
 #endif
-    auto sandboxUpdateStatus = []() {
+    auto sandboxUpdateStatus = [&externalUpdateUrl]() {
         DFSandboxUpdateStatus status{}; status.struct_size = sizeof(status);
         if (!SandboxPointers::api().update_status(&status)) {
             status.state = DF_UPDATE_ERROR;
             SDL_strlcpy(status.detail, "Sandbox updater is unavailable.", sizeof(status.detail));
+        }
+        if (!externalUpdateUrl.empty()) {
+            status.state = DF_UPDATE_STAGED;
+            SDL_strlcpy(status.detail, "The package download will open when you quit the game.", sizeof(status.detail));
         }
         return status;
     };
@@ -2731,7 +2736,8 @@ int RunGameApp(int argc, char** argv) {
         if(SandboxPointers::api().update_action(DF_UPDATE_IS_PRERELEASE))return "prerelease";
         return "stable";
     };
-    frontendCtx.selectUpdateChannel = [](const std::string& channel) {
+    frontendCtx.selectUpdateChannel = [&](const std::string& channel) {
+        if (updateRequested) return false;
         const auto action = channel=="stable" ? DF_UPDATE_SELECT_STABLE :
             channel=="prerelease" ? DF_UPDATE_SELECT_PRERELEASE :
             channel=="nightly" ? DF_UPDATE_SELECT_NIGHTLY : 0u;
@@ -2743,6 +2749,9 @@ int RunGameApp(int argc, char** argv) {
             case DF_UPDATE_CHECKING: return "CHECKING";
             case DF_UPDATE_CURRENT: return "UP TO DATE";
             case DF_UPDATE_AVAILABLE: return "UPDATE FOUND - PRESS ENTER";
+            case DF_UPDATE_DOWNLOADING: return "DOWNLOADING";
+            case DF_UPDATE_STAGED: return "READY TO INSTALL ON EXIT";
+            case DF_UPDATE_STAGE_ERROR: return "ERROR";
             case DF_UPDATE_NOT_CONFIGURED: return "NOT CONFIGURED";
             default: return "ERROR";
         }
@@ -2755,18 +2764,21 @@ int RunGameApp(int argc, char** argv) {
         return latest;
     };
     frontendCtx.getUpdaterNotesText = [sandboxUpdateStatus]() { return std::string(sandboxUpdateStatus().notes); };
-    frontendCtx.getUpdaterProgress01 = []() { return 0.0f; };
-    frontendCtx.pollUpdaterAutoRelaunch = [sandboxUpdateStatus]() { (void)sandboxUpdateStatus(); };
+    frontendCtx.getUpdaterProgress01 = [sandboxUpdateStatus]() { return sandboxUpdateStatus().progress_percent / 100.0f; };
+    frontendCtx.pollUpdaterAutoRelaunch = [&, sandboxUpdateStatus]() { if (sandboxUpdateStatus().state == DF_UPDATE_STAGE_ERROR) updateRequested = false; };
     frontendCtx.launchUpdater = [&, sandboxUpdateStatus]() -> bool {
         const auto status = sandboxUpdateStatus();
+        if (updateRequested) return false;
         if (status.state != DF_UPDATE_AVAILABLE) return SandboxPointers::api().update_action(DF_UPDATE_CHECK) != 0;
-#if PLATFORMER_MOBILE
-        return SDL_OpenURL(SandboxUpdates::downloadUrl().c_str());
+#ifdef _WIN32
+        if (!SandboxPointers::api().update_action(DF_UPDATE_STAGE)) return false;
 #else
-        saveClientSettings();
-        updateRequested = true; restartRequested = true; running = false;
-        return true; // The healthy broker re-checks and performs the handoff.
+        externalUpdateUrl = SandboxUpdates::downloadUrl();
+        if (externalUpdateUrl.empty()) return false;
 #endif
+        updateRequested = true;
+        restartRequested = false;
+        return true;
     };
     auto applyDynamicResolutionFromWindow = [&](bool force) -> bool {
         int winW = 0, winH = 0;
@@ -9736,7 +9748,7 @@ int RunGameApp(int argc, char** argv) {
         }
         if(pauseVolumeDirty) saveClientSettings();
         if (PLATFORMER_IOS && running && (returnToSelect || !levelRunning)) quickResume.clear();
-        if (restartRequested && saveGameToDisk) (void)saveGameToDisk();
+        if ((restartRequested || updateRequested) && saveGameToDisk) (void)saveGameToDisk();
         clearCheckpoint();
         if (!running) break;
         stopReplayRecording(returnToSelect ? "return_to_select" : "level_end");
@@ -9786,6 +9798,12 @@ int RunGameApp(int argc, char** argv) {
     SDL_DestroyWindow(win);
     SDL_Log("Shutting down");
     CrashReporter::stop();
+#ifndef _WIN32
+    if (updateRequested && !externalUpdateUrl.empty()) SDL_OpenURL(externalUpdateUrl.c_str());
+#endif
     SDL_Quit();
-    return updateRequested ? GameSandbox::updateExitCode : (restartRequested ? kGameRestartExitCode : 0);
+#ifdef _WIN32
+    if (updateRequested && sandboxUpdateStatus().state != DF_UPDATE_STAGE_ERROR) return GameSandbox::updateExitCode;
+#endif
+    return restartRequested ? kGameRestartExitCode : 0;
 }
