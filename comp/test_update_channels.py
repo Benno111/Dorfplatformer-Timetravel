@@ -38,13 +38,15 @@ class ChannelsTest(unittest.TestCase):
             package.write_bytes(b'package')
             with patch.dict(c.os.environ, GITHUB_RUN_NUMBER='12', GITHUB_RUN_ATTEMPT='2', GITHUB_SHA='commit'), \
                  patch.object(c, 'release'), patch.object(c, 'gh'), \
-                 patch.object(c, 'read_manifest', return_value={'version_id': 13}), \
+                 patch.object(c, 'read_manifest', return_value={'version_id': 2147483647}), \
                  patch.object(c, 'upload_manifest') as upload:
                 c.publish('windows-x86', 'lite', package)
             upload.assert_called_once()
             tag, manifest = upload.call_args.args
             self.assertEqual(tag, 'build-12-2-windows-x86-lite')
             self.assertEqual(manifest['edition'], 'lite')
+            import json
+            self.assertEqual(manifest['version_id'], int(json.loads(Path('assets/config.json').read_text())['version_id']))
             self.assertEqual(set(manifest['installer_urls']), {'windows'})
             self.assertEqual(set(manifest['installer_urls']['windows']), {'x86'})
             self.assertIn('/build-12-2-windows-x86-lite/', manifest['installer_urls']['windows']['x86'])

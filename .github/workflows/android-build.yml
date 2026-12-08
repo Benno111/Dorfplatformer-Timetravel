@@ -58,6 +58,15 @@ jobs:
           g++ -std=c++17 -Isrc -Ithird_party tests/GameProgressionTest.cpp src/GameProgression.cpp -o /tmp/game_progression_test
           /tmp/game_progression_test
 
+      - name: Validate menu and updater behavior
+        shell: bash
+        run: |
+          g++ -std=c++17 -Isrc tests/MenuScriptTemplateTest.cpp -o /tmp/menu_script_test
+          /tmp/menu_script_test
+          g++ -std=c++17 -Isrc tests/UpdaterMenuStateTest.cpp -o /tmp/updater_menu_test
+          /tmp/updater_menu_test
+          python3 -m unittest discover -s comp -p test_update_channels.py
+
       - name: Test build ID selection
         shell: bash
         run: python3 -m unittest discover -s comp -p test_set_build_id.py

@@ -611,14 +611,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         HANDLE broker=nullptr, mutex=nullptr;
         std::filesystem::path directory;
         ~InstallGuard(){
-            if(!directory.empty()){std::error_code ec;std::filesystem::remove_all(directory,ec);}
+            if(!directory.empty()){std::error_code ec;std::filesystem::remove(directory/L"installer.exe",ec);std::filesystem::remove(directory/L"ready",ec);std::filesystem::remove(directory,ec);}
             if(broker)CloseHandle(broker);if(mutex)CloseHandle(mutex);
         }
     } guard;
     if(staged){
-        if(!options.waitPid || options.stagedInstaller.empty() ||
-           options.readyFile.parent_path()!=options.stagedInstaller.parent_path() ||
+        const auto directory=options.stagedInstaller.parent_path();
+        std::error_code pathError;
+        const auto expectedTemp=std::filesystem::canonical(std::filesystem::temp_directory_path(),pathError);
+        if(pathError)return 1;
+        const auto actualTemp=std::filesystem::canonical(directory.parent_path(),pathError);
+        if(pathError || !options.waitPid || actualTemp!=expectedTemp ||
+           directory.filename().wstring().rfind(L"df-stage-",0)!=0 ||
+           options.stagedInstaller.filename()!=L"installer.exe" || options.readyFile!=directory/L"ready" ||
            !std::filesystem::is_regular_file(options.stagedInstaller))return 1;
+        const auto attrs=GetFileAttributesW(directory.c_str());
+        const auto installerAttrs=GetFileAttributesW(options.stagedInstaller.c_str());
+        if(attrs==INVALID_FILE_ATTRIBUTES || installerAttrs==INVALID_FILE_ATTRIBUTES ||
+           (attrs&FILE_ATTRIBUTE_REPARSE_POINT) || (installerAttrs&FILE_ATTRIBUTE_REPARSE_POINT) ||
+           GetFileAttributesW(options.readyFile.c_str())!=INVALID_FILE_ATTRIBUTES)return 1;
         guard.broker=OpenProcess(SYNCHRONIZE,FALSE,options.waitPid);
         guard.mutex=CreateMutexW(nullptr,FALSE,L"Local\\DFNewUpdateInstall");
         if(!guard.broker||!guard.mutex||GetLastError()==ERROR_ALREADY_EXISTS)return 1;

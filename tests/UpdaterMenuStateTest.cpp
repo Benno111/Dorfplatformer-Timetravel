@@ -17,12 +17,12 @@ int main() {
         state.status = "UPDATE FOUND - PRESS ENTER";
         require(state.canAct(), "A found release must allow an explicit update action");
 #if defined(_WIN32)
-        require(state.actionLabel() == "Install Update", "Windows must offer installation");
+        require(state.actionLabel() == "Download Update", "Windows must offer background download");
 #else
-        require(state.actionLabel() == "Open Update Download", "Other platforms must offer their download page");
+        require(state.actionLabel() == "Queue Update Download", "Other platforms must defer their download page");
 #endif
         for (const char* busy : {"CHECKING", "DOWNLOADING 42% -> 2.0", "STARTING INSTALLER -> 2.0",
-            "WAITING FOR WINDOWS PERMISSION", "INSTALLING UPDATE", "INSTALLER STARTED", "RESTARTING INTO UPDATE"}) {
+            "WAITING FOR WINDOWS PERMISSION", "INSTALLING UPDATE", "INSTALLER STARTED", "RESTARTING INTO UPDATE", "READY TO INSTALL ON EXIT"}) {
             state.status = busy;
             require(state.busy() && !state.canAct(), "Busy updater states must prevent duplicate launches");
         }

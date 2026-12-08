@@ -88,12 +88,12 @@ def publish(target, edition, packages):
        '--repo', REPO, '--clobber')
     os_name, arch = target.split('-')
     config = json.loads(Path('assets/config.json').read_text())
-    manifest = {'version': config['version'], 'version_id': int(run),
+    manifest = {'version': config['version'], 'version_id': int(config['version_id']),
                 'sandbox_version': Path('src/SandboxVersion.h').read_text().split('version[] = "')[1].split('"')[0], 'commit': commit,
                 'built_at': dt.datetime.now(UTC).isoformat(), 'target': target, 'edition': edition,
                 'installer_urls': {os_name: {architecture: f'https://github.com/{REPO}/releases/download/{tag}/{package.name}'
                                            for architecture, package in downloads.items()}},
-                'notes': f'{key}, build {run}'}
+                'notes': f"{key}, build {config['version_id']}"}
     upload_manifest(tag, manifest)
     channel = f'nightly-{key}'
     release(channel, commit)
@@ -101,7 +101,7 @@ def publish(target, edition, packages):
         previous = read_manifest(channel)
     except (subprocess.CalledProcessError, StopIteration):
         previous = {}
-    if int(previous.get('version_id', -1)) <= int(run):
+    if int(previous.get('version_id', -1)) <= manifest['version_id']:
         upload_manifest(channel, manifest)
 
 

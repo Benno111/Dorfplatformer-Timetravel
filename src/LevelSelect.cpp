@@ -2062,7 +2062,7 @@ std::string RunLocalLevelRenamePrompt(SDL_Window* win, SDL_Renderer* ren, const 
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
         SDL_RenderClear(ren);
         if (blurred) {
-            SDL_RenderTexture(ren, blurred, nullptr, nullptr);
+            SDL_RenderTexture(ren, blurred, static_cast<const SDL_FRect*>(nullptr), static_cast<const SDL_FRect*>(nullptr));
             SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(ren, 0, 0, 0, 112);
             const SDL_Rect dim{0, 0, winW, winH};
